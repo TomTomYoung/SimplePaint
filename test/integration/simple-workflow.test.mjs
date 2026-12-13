@@ -199,5 +199,78 @@ test('remaining interface initialisers work with the simplified markup', async (
   assert.ok(document.getElementById('saveImage'));
   assert.equal(document.getElementById('savePNG'), null);
   assert.equal(document.querySelectorAll('#addLayerBtn').length, 1);
-  assert.equal(document.querySelectorAll('dialog').length, 3);
+  for (const id of ['saveDialog', 'sizeDialog', 'recoveryDialog', 'newDialog', 'replaceDialog', 'loadingDialog']) {
+    assert.equal(document.querySelectorAll('dialog#' + id).length, 1);
+  }
+});
+
+test('portable project preserves hidden pixels and vectors but never restores UI preferences', async () => {
+  const { projectBlob, parseProject } = await import('../../src/io/project-file.js');
+  reset(); stroke(); addLayer(app.engine); stroke(10, 12);
+  Object.assign(layers[1], { visible: false, name: '下書き', opacity: 0.37, mode: 'multiply', clip: true });
+  addVectorLayer(app.engine);
+  layers[2].vectorData.curves.push({ points: [{x: 4, y: 5}, {x: 7, y: 2}], weights: [1, 2] });
+  const original = createLayeredSnapshot(app.engine);
+  const json = await projectBlob(original).text();
+  const project = parseProject(json);
+  assert.equal('store' in project, false);
+  reset();
+  await applyLayeredSnapshot({ engine: app.engine, snapshot: project });
+  const restored = createLayeredSnapshot(app.engine);
+  assert.equal(restored.activeLayer, 2);
+  assert.deepEqual(restored.layers, original.layers);
+  assert.deepEqual(pixel(layers[1], 10, 12), [255, 0, 0, 255]);
+  for (const change of [
+    { activeLayer: 5 }, { width: 40000 }, { width: 1 }, { version: 99 }, { layers: [] },
+    { layers: [project.layers[0],project.layers[0],project.layers[2]] },
+  ]) assert.throws(() => parseProject(JSON.stringify({ ...JSON.parse(json), ...change })));
+  const broken = JSON.parse(json);
+  broken.layers[1].dataURL = 'data:image/png;base64,wrong';
+  assert.throws(() => parseProject(JSON.stringify(broken)));
+});
+
+test('layer properties undo independently and one opacity gesture creates one entry', () => {
+  reset(); addLayer(app.engine);
+  const row = () => document.querySelector('.layer-item.active');
+  const slider = row().querySelector('input[type=range]');
+  for (const value of ['0.6','0.4']) {
+    slider.value = value;
+    slider.dispatchEvent(new window.Event('input'));
+  }
+  slider.dispatchEvent(new window.Event('change'));
+  assert.equal(layers[1].opacity, 0.4);
+  app.engine.undo(); assert.equal(layers[1].opacity, 1);
+  app.engine.redo(); assert.equal(layers[1].opacity, 0.4);
+  row().querySelector('.layer-meta-top input').click();
+  row().querySelector('.layer-item-controls input[type=checkbox]').click();
+  const mode = row().querySelector('select');
+  mode.value = 'screen';
+  mode.dispatchEvent(new window.Event('change'));
+  row().querySelector('.layer-rename').click();
+  const name = row().querySelector('input[type=text]');
+  name.value = '陰影';
+  name.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+  assert.equal(layers[1].name, '陰影');
+  app.engine.undo(); assert.equal(layers[1].name, 'Layer 2');
+  app.engine.undo(); assert.equal(layers[1].mode, 'source-over');
+  app.engine.undo(); assert.equal(layers[1].clip, false);
+  app.engine.undo(); assert.equal(layers[1].visible, true);
+  app.engine.undo(); assert.equal(layers[1].opacity, 1);
+  app.engine.undo(); assert.equal(layers.length, 1);
+});
+
+test('pasted image is saved immediately and its layer can be undone and redone', async () => {
+  const { pasteImageLayer } = await import('../../src/io/document.js');
+  reset();
+  const source = document.createElement('canvas');
+  source.width = source.height = 4;
+  const ctx = source.getContext('2d');
+  ctx.fillStyle = '#00ff00';
+  ctx.fillRect(0, 0, 4, 4);
+  pasteImageLayer(app.engine, source, 4, 4);
+  assert.equal(createLayeredSnapshot(app.engine).layers.length, 2);
+  assert.deepEqual(pixel(layers[1], 16, 12), [0,255,0,255]);
+  app.engine.undo(); assert.equal(layers.length, 1);
+  app.engine.redo(); assert.deepEqual(pixel(layers[1], 16, 12), [0,255,0,255]);
+  assert.deepEqual(pixel(layers[0], 16, 12), [255,255,255,255]);
 });

@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>SimplePaint</title>
-  <link rel="stylesheet" href="styles.css?v=20260913-canvas-layout" />
+  <link rel="stylesheet" href="styles.css?v=project-layers-2" />
 </head>
 
 <body>
@@ -16,10 +16,10 @@
           <span class="app-title">SimplePaint</span>
           <button id="restoreBtn" style="display:none">前回復元</button>
           <button id="newDoc">新規</button>
-          <button id="open">開く</button><input id="fileInput" type="file" accept="image/*" hidden />
-          <button id="saveImage" title="Ctrl+S">画像を保存</button>
-          <button id="undo" title="Ctrl+Z" disabled>元に戻す</button>
-          <button id="redo" title="Ctrl+Y / Ctrl+Shift+Z" disabled>やり直す</button>
+          <button id="open" title="画像・作品ファイルを開く（Ctrl+O）">開く</button><input id="fileInput" type="file" accept="image/*,.simplepaint" hidden />
+          <button id="saveImage" title="画像・作品を保存（Ctrl+S）">保存</button>
+          <button id="undo" title="Ctrl+Z" disabled aria-label="元に戻す">戻す</button>
+          <button id="redo" title="Ctrl+Y / Ctrl+Shift+Z" disabled aria-label="やり直す">やり直す</button>
           <details class="tool-dropdown" data-group="edit">
             <summary>編集</summary>
             <div class="tool-dropdown-panel command-menu">
@@ -39,13 +39,19 @@
               <button id="clearAll">全レイヤークリア</button>
             </div>
           </details>
-          <button id="fit">画面に合わせる</button><button id="actual">100%</button>
+          <button id="fit" aria-label="画面に合わせる" title="画面に合わせる">全体表示</button><button id="actual">100%</button>
         </div>
       </div>
       <div id="headerResizer" class="header-resizer" role="separator" aria-orientation="horizontal" aria-label="ヘッダーの高さを調整"></div>
     </header>
 
-    <main id="stage">
+    <main id="stage" data-view="tools">
+      <nav id="compactNav" aria-label="作業パネル">
+        <button data-view="tools" aria-controls="leftPanel" aria-pressed="true">ツール</button>
+        <button data-view="settings" aria-controls="leftPanel">色・太さ</button>
+        <button data-view="layers" aria-controls="layerPanel">レイヤー</button>
+        <button data-view="canvas" aria-controls="canvasArea">広く描く</button>
+      </nav>
       <div id="leftPanel" class="side-panel panel" data-name="ツール">
         <section class="panel-section tool-selector-panel">
           <header class="panel-section-header">
@@ -261,7 +267,7 @@
     </main>
 
   <footer class="row footer">
-    <div id="status">準備完了</div>
+    <div id="status" role="status">準備完了</div>
 
     <div class="footer-right" role="group" aria-label="ステータス情報">
       <span id="autosaveBadge" class="footer-badge">AutoSave: —</span>
@@ -368,11 +374,30 @@
 
 
 
+  <dialog id="newDialog" aria-labelledby="newTitle">
+    <form method="dialog">
+      <h2 id="newTitle">新しいキャンバス</h2>
+      <div class="size-fields">
+        <label>幅 (px)<input type="number" name="width" min="1" max="8192" value="1280" required></label>
+        <label>高さ (px)<input type="number" name="height" min="1" max="8192" value="720" required></label>
+      </div>
+      <label class="checkbox-label"><input name="transparent" type="checkbox">背景を透明にする</label>
+      <p>作成すると現在の絵と履歴を置き換えます。残す場合は先に作品を保存してください。</p>
+      <div class="dialog-actions"><button value="cancel" formnovalidate autofocus>キャンセル</button><button value="create">作成する</button></div>
+    </form>
+  </dialog>
+  <dialog id="replaceDialog" aria-labelledby="replaceTitle">
+    <form method="dialog"><h2 id="replaceTitle">現在の絵を置き換えますか？</h2>
+      <p><strong id="replaceName"></strong> を開くと、現在の絵と履歴を置き換えます。残す場合は先に作品を保存してください。</p>
+      <div class="dialog-actions"><button value="cancel" autofocus>キャンセル</button><button value="open">開く</button></div>
+    </form>
+  </dialog>
+  <dialog id="loadingDialog" aria-label="読み込み中"><p>作品を読み込んでいます…</p></dialog>
   <dialog id="saveDialog" aria-labelledby="saveTitle">
-    <form method="dialog"><h2 id="saveTitle">画像を保存</h2>
-      <label for="saveFormat">画像形式</label>
-      <select id="saveFormat"><option value="png">PNG（透明を保持）</option><option value="jpg">JPEG（白い背景）</option><option value="webp">WebP（透明を保持）</option></select>
-      <p>表示しているレイヤーを1枚の画像にして保存します。</p>
+    <form method="dialog"><h2 id="saveTitle">保存</h2>
+      <label for="saveFormat">保存形式</label>
+      <select id="saveFormat"><option value="project">作品（.simplepaint）</option><option value="png">PNG（透明を保持）</option><option value="jpg">JPEG（白い背景）</option><option value="webp">WebP（透明を保持）</option></select>
+      <p id="saveHelp"></p>
       <div class="dialog-actions"><button value="cancel" formnovalidate>キャンセル</button><button value="save">保存</button></div>
     </form>
   </dialog>

@@ -27,7 +27,7 @@ import {
   addVectorLayer,
   markLayerPreviewDirty,
 } from './core/layer.js';
-import { initIO, initDocument, openImageFile, triggerSave, doCopy, doCut, handleClipboardItems, restoreSession, checkSession, saveSessionDebounced } from './io/index.js';
+import { initIO, initDocument, newDocument, openImageFile, triggerSave, doCopy, doCut, handleClipboardItems, restoreSession, checkSession, saveSessionDebounced } from './io/index.js';
 import { DOMManager } from './managers/dom-manager.js';
 import { Viewport } from './core/viewport.js';
 import { createStore, defaultState } from './core/store.js';
@@ -87,7 +87,7 @@ export class PaintApp {
       onToolChange: id => this.selectTool(id),
       onOpenFile: file => openImageFile(file),
       onSave: format => triggerSave(format),
-      onNewDocument: () => initDocument(1280, 720, '#ffffff'),
+      onNewDocument: newDocument,
       onUndo: () => this.engine.undo(),
       onRedo: () => this.engine.redo(),
       onClear: () => this.clear(),
@@ -170,7 +170,7 @@ export class PaintApp {
     const area = this.domManager.getCanvasArea();
     if (!area) return;
     const rect = area.getBoundingClientRect();
-    this.viewport.fitToScreen(bmp.width, bmp.height, rect);
+    this.viewport.fitToScreen(bmp.width, bmp.height, rect, { clampZoom: false });
     this.engine.requestRepaint();
   }
 
@@ -368,7 +368,22 @@ export class PaintApp {
       if (tryLeft > 0) setTimeout(() => this.bootOnceAreaReady(tryLeft - 1), 100);
       return;
     }
-    const ro = new ResizeObserver(() => this.engine.requestRepaint());
+    const ro = new ResizeObserver(() => {
+      const vp = this.viewport;
+      const next = area.getBoundingClientRect();
+      const { screenWidth: w, screenHeight: h } = vp;
+      if (!next.width || !next.height) return;
+      const wasFit = w && h && Math.abs(vp.zoom - Math.min(w / bmp.width, h / bmp.height)) < 1e-6;
+      if (wasFit) this.fitToScreen();
+      else {
+        if (w && h) {
+          vp.panX += (next.width - w) / 2;
+          vp.panY += (next.height - h) / 2;
+        }
+        vp.setViewportSize(next.width, next.height);
+        this.engine.requestRepaint();
+      }
+    });
     ro.observe(area);
     initToolDropdowns();
     initToolbar();

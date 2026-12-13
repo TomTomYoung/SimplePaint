@@ -350,6 +350,8 @@ const renderLayerList = (layers, activeLayer, callbacks) => {
     const vis = document.createElement('input');
     vis.type = 'checkbox';
     vis.checked = l.visible;
+    vis.setAttribute('aria-label', '表示 ' + l.name);
+    vis.title = 'レイヤーを表示';
     vis.addEventListener('change', () => callbacks.onVisibility?.(i, vis.checked));
     metaTop.appendChild(vis);
 
@@ -358,14 +360,28 @@ const renderLayerList = (layers, activeLayer, callbacks) => {
     const displayName = typeof l.name === 'string' && l.name ? l.name : `Layer ${i + 1}`;
     name.textContent = displayName;
     name.style.userSelect = 'none';
-    name.title = 'ダブルクリックで名前変更 / クリックで選択';
+    name.title = displayName + '　クリックで選択 / 改名ボタンで名前変更';
 
     name.addEventListener('click', ev => {
       ev.stopPropagation();
-      callbacks.onSelect?.(i);
+      if (i !== activeLayer) callbacks.onSelect?.(i);
     });
 
-    name.addEventListener('dblclick', ev => {
+    name.tabIndex = 0;
+    name.setAttribute('role', 'button');
+    name.setAttribute('aria-pressed', String(i === activeLayer));
+    name.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        name.click();
+      }
+    });
+    const rename = document.createElement('button');
+    rename.className = 'layer-rename';
+    rename.textContent = '改名';
+    rename.setAttribute('aria-label', displayName + ' の名前を変更');
+    function startRename(ev) {
+      if (name.parentNode !== metaTop) return;
       ev.stopPropagation();
       const old = displayName;
       const input = document.createElement('input');
@@ -377,13 +393,17 @@ const renderLayerList = (layers, activeLayer, callbacks) => {
       input.style.margin = '0';
       input.style.border = '1px solid #999';
 
-      const commit = () => {
-        const v = input.value.trim();
-        callbacks.onRename?.(i, v || old);
+      let finished = false;
+      const finish = value => {
+        if (finished) return;
+        finished = true;
+        callbacks.onRename?.(i, value);
       };
-      const cancel = () => callbacks.onRename?.(i, old);
+      const commit = () => finish(input.value.trim() || old);
+      const cancel = () => finish(old);
 
       input.addEventListener('keydown', e => {
+        if (e.isComposing) return;
         if (e.key === 'Enter') {
           e.preventDefault();
           commit();
@@ -397,9 +417,11 @@ const renderLayerList = (layers, activeLayer, callbacks) => {
       metaTop.replaceChild(input, name);
       input.focus();
       input.select();
-    });
-
+    }
+    name.addEventListener('dblclick', startRename);
+    rename.addEventListener('click', startRename);
     metaTop.appendChild(name);
+    metaTop.appendChild(rename);
     meta.appendChild(metaTop);
 
     const metaBottom = document.createElement('div');
@@ -427,14 +449,34 @@ const renderLayerList = (layers, activeLayer, callbacks) => {
     op.max = 1;
     op.step = 0.01;
     op.value = l.opacity;
-    op.addEventListener('input', () => callbacks.onOpacity?.(i, parseFloat(op.value)));
+    let original = l.opacity;
+    op.setAttribute('aria-label', '不透明度 ' + displayName);
+    const opacityLabel = () => {
+      const percent = Math.round(Number(op.value) * 100) + '%';
+      op.title = '不透明度 ' + percent;
+      op.setAttribute('aria-valuetext', percent);
+      controls.dataset.opacity = percent;
+    };
+    opacityLabel();
+    op.addEventListener('input', () => {
+      opacityLabel();
+      callbacks.onOpacity?.(i, Number(op.value));
+    });
+    op.addEventListener('change', () => {
+      const value = Number(op.value);
+      callbacks.onOpacityCommit?.(i, value, original);
+      original = value;
+    });
     controls.appendChild(op);
 
     const mode = document.createElement('select');
-    ['source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color', 'difference'].forEach(m => {
+    mode.setAttribute('aria-label', '合成モード ' + displayName);
+    const modeNames = { 'source-over': '通常', multiply: '乗算', screen: 'スクリーン',
+      overlay: 'オーバーレイ', darken: '比較（暗）', lighten: '比較（明）', color: 'カラー', difference: '差の絶対値' };
+    Object.keys(modeNames).forEach(m => {
       const o = document.createElement('option');
       o.value = m;
-      o.textContent = m;
+      o.textContent = modeNames[m];
       if (l.mode === m) o.selected = true;
       mode.appendChild(o);
     });
@@ -444,7 +486,8 @@ const renderLayerList = (layers, activeLayer, callbacks) => {
     const clip = document.createElement('input');
     clip.type = 'checkbox';
     clip.checked = l.clip;
-    clip.title = 'Clip to below';
+    clip.title = '下のレイヤーでクリッピング';
+    clip.setAttribute('aria-label', clip.title + ' ' + displayName);
     clip.addEventListener('change', () => callbacks.onClip?.(i, clip.checked));
     controls.appendChild(clip);
 
