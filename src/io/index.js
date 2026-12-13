@@ -1,20 +1,23 @@
 import { createLayeredSnapshot } from './layered-snapshot.js';
-import { showRecoveryDialog, showSaveDialog } from '../gui/document-dialogs.js';
+import { showRecoveryDialog, showSaveDialog, showNewDialog, confirmOpen } from '../gui/document-dialogs.js';
 import { updateStatus } from '../gui/statusbar.js';
 import { showRestoreButton, updateAutosaveBadge } from '../gui/toolbar.js';
 import {
   createDocument,
   applyCanvasToActiveLayer,
-  positionFloatingSelection,
+  pasteImageLayer,
   applySnapshotToDocument,
 } from './document.js';
 import { copySelection, cutSelection, readClipboardItems } from './clipboard-actions.js';
 import { saveDocumentAs } from './export-actions.js';
 import { createAutosaveController } from './autosave.js';
 import { createSessionManager } from './session.js';
-import { loadImageFile } from './file-io.js';
+import { parseProject, projectBlob } from './project-file.js';
+import { loadImageFile, downloadBlob } from './file-io.js';
 
 let engine = null;
+let hasArtwork = false;
+let opening = false;
 let fitToScreen = () => {};
 const sessionManager = createSessionManager();
 let autosaveController = null;
@@ -38,6 +41,7 @@ function handleAutosaveStatus(event) {
       updateAutosaveBadge('AutoSave: ' + nowFmt());
       break;
     case 'restored':
+      hasArtwork = true;
       updateAutosaveBadge('Restored: ' + nowFmt());
       showRestoreButton(false);
       break;
@@ -77,10 +81,15 @@ function ensureAutosaveController() {
 
 export function initIO(eng, fitFunc) {
   engine = eng;
+  engine.eventBus?.on('document:changed', event => {
+    if (event?.type !== 'clear') hasArtwork = true;
+  });
+  engine.eventBus?.on('session:restored', () => { hasArtwork = true; });
   fitToScreen = typeof fitFunc === 'function' ? fitFunc : () => {};
   ensureAutosaveController();
 
   window.addEventListener('paste', async (e) => {
+    if (opening || document.querySelector('dialog[open]')) return;
     if (e.target?.closest?.('input, textarea, [contenteditable="true"], dialog')) return;
     if (e.clipboardData) {
       const items = [...e.clipboardData.items].filter((item) => item.type.startsWith('image/'));
@@ -90,7 +99,7 @@ export function initIO(eng, fitFunc) {
         if (file) {
           try {
             const { canvas, width, height } = await loadImageFile(file);
-            positionFloatingSelection(engine, canvas, width, height);
+            pasteImageLayer(engine, canvas, width, height);
             saveSessionDebounced();
           } catch {
             updateStatus('ペースト失敗');
@@ -115,30 +124,66 @@ export function initIO(eng, fitFunc) {
 
 export function initDocument(width = 1280, height = 720, backgroundColor = '#ffffff') {
   createDocument({ engine, fitToScreen, width, height, backgroundColor });
+  hasArtwork = false;
   saveSessionDebounced();
 }
 
+export async function newDocument() {
+  if (opening) return;
+  const options = await showNewDialog();
+  if (!options) return;
+  engine.current?.cancel?.();
+  initDocument(options.width, options.height, options.background);
+  updateStatus('新しいキャンバスを作成しました');
+}
+
 export async function openImageFile(file) {
+  if (!file || opening) return;
+  opening = true;
+  const loading = document.getElementById('loadingDialog');
   try {
-    const { canvas, width, height } = await loadImageFile(file);
-    createDocument({ engine, fitToScreen, width, height, backgroundColor: null });
-    applyCanvasToActiveLayer(canvas);
-    engine.requestRepaint();
+    if ((hasArtwork || engine.selection?.floatCanvas) && !(await confirmOpen(file.name))) return;
+    loading.oncancel = event => event.preventDefault();
+    loading.showModal();
+    if (/\.simplepaint$/i.test(file.name)) {
+      const snapshot = parseProject(await file.text());
+      await applySnapshotToDocument({ engine, fitToScreen, snapshot });
+    } else {
+      const { canvas, width, height } = await loadImageFile(file);
+      engine.current?.cancel?.();
+      createDocument({ engine, fitToScreen, width, height, backgroundColor: null });
+      applyCanvasToActiveLayer(canvas);
+      engine.requestRepaint();
+    }
+    hasArtwork = true;
     saveSessionDebounced();
-  } catch (error) {
-    console.error('Failed to open image file', error);
+    updateStatus('開きました');
+  } catch {
+    updateStatus('ファイルを開けませんでした');
+  } finally {
+    if (loading?.open) loading.close();
+    opening = false;
   }
 }
 
 export async function triggerSave(format) {
+  if (opening) return;
   if (!format) {
     const options = await showSaveDialog();
     if (!options) return;
     format = options.format;
   }
-  return saveDocumentAs(format).catch(() => {
-    updateStatus('保存に失敗しました');
-  });
+  try {
+    if (format === 'project') {
+      downloadBlob(projectBlob(createLayeredSnapshot(engine)), 'artwork.simplepaint');
+      updateStatus('作品を書き出しました');
+    } else {
+      await saveDocumentAs(format);
+      updateStatus('画像を書き出しました');
+    }
+  } catch (error) {
+    updateStatus(format === 'project' ? error.message : '保存に失敗しました');
+  }
 }
 
 export async function doCopy(scope = 'layer') {
@@ -165,10 +210,11 @@ export async function doCut(scope = 'layer') {
 }
 
 export async function handleClipboardItems(items) {
+  if (opening || document.querySelector('dialog[open]')) return;
   try {
     const result = await readClipboardItems(items);
     if (result) {
-      positionFloatingSelection(engine, result.canvas, result.width, result.height);
+      pasteImageLayer(engine, result.canvas, result.width, result.height);
       saveSessionDebounced();
     }
   } catch {

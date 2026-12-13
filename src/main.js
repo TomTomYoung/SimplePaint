@@ -1,3 +1,4 @@
+import { initCompactWorkspace } from './gui/compact-workspace.js';
 import { PaintApp } from './app.js';
 import { toHex } from './utils/color/index.js';
 import { drawEllipsePath, floodFill as floodFillImpl } from './utils/drawing.js';
@@ -61,6 +62,7 @@ if (hasDOM()) {
     initPanelResize();
     initHeaderResize();
     initToolPanelResize();
+    initCompactWorkspace();
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', ensureResizeInit, { once: true });

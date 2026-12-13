@@ -67,14 +67,22 @@ export function applyCanvasToActiveLayer(canvas) {
   markLayerPreviewDirty(activeLayer);
 }
 
-export function positionFloatingSelection(engine, canvas, width, height) {
-  const cx = Math.floor(bmp.width / 2 - width / 2);
-  const cy = Math.floor(bmp.height / 2 - height / 2);
-  engine.selection = {
-    rect: { x: cx, y: cy, w: width, h: height },
-    floatCanvas: canvas,
-    pos: { x: cx, y: cy },
-  };
+// A pasted image must be part of the document even if saved before dragging.
+// Keeping it on a separate layer allows moving it without cutting the drawing below.
+export function pasteImageLayer(engine, canvas, width, height) {
+  const x = Math.floor((bmp.width - width) / 2);
+  const y = Math.floor((bmp.height - height) / 2);
+  engine.performDocumentEdit('貼り付け', () => {
+    addLayer(engine);
+    const target = layers[activeLayer];
+    target.name = '貼り付け';
+    target.getContext('2d').drawImage(canvas, x, y);
+    markLayerPreviewDirty(target);
+    updateLayerList(engine);
+    engine.selection = {
+      rect: { x: Math.max(0, x), y: Math.max(0, y), w: Math.min(width, bmp.width), h: Math.min(height, bmp.height) },
+    };
+  });
   engine.requestRepaint();
 }
 

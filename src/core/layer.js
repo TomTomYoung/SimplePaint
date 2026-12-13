@@ -147,32 +147,32 @@ export function replaceDocumentLayers(nextLayers, width, height, index, engine) 
 }
 
 export function updateLayerList(engine) {
-  const callbacks = {
-    onSelect: i => setActiveLayer(i, engine),
-    onVisibility: (i, visible) => {
-      layers[i].visible = visible;
+  // Only record the small metadata delta, not an image snapshot per slider tick.
+  function change(i, key, after, before = layers[i][key]) {
+    const layer = layers[i];
+    layer[key] = after;
+    if (before !== after) {
+      engine.history?.pushPatch({ type: 'layer-property', layerId: layer._id, key, before, after },
+        { label: 'レイヤー設定' });
+    }
+    if (key === 'name') updateLayerList(engine);
+    else {
       renderLayers();
       engine.requestRepaint();
-    },
+    }
+  }
+  const callbacks = {
+    onSelect: i => setActiveLayer(i, engine),
+    onVisibility: (i, value) => change(i, 'visible', value),
     onOpacity: (i, opacity) => {
       layers[i].opacity = opacity;
       renderLayers();
       engine.requestRepaint();
     },
-    onBlendMode: (i, mode) => {
-      layers[i].mode = mode;
-      renderLayers();
-      engine.requestRepaint();
-    },
-    onClip: (i, clip) => {
-      layers[i].clip = clip;
-      renderLayers();
-      engine.requestRepaint();
-    },
-    onRename: (i, name) => {
-      layers[i].name = name;
-      updateLayerList(engine);
-    },
+    onOpacityCommit: (i, value, before) => change(i, 'opacity', value, before),
+    onBlendMode: (i, value) => change(i, 'mode', value),
+    onClip: (i, value) => change(i, 'clip', value),
+    onRename: (i, value) => change(i, 'name', value),
     onMove: (from, to) => moveLayer(from, to, engine)
   };
   panelUpdateLayerList(layers, activeLayer, callbacks);

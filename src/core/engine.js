@@ -1,5 +1,5 @@
 import { captureDocumentState, restoreDocumentState } from './document-state.js';
-import { layers, activeLayer, bmp, renderLayers, markLayerPreviewDirty } from './layer.js';
+import { layers, activeLayer, bmp, renderLayers, updateLayerList, markLayerPreviewDirty } from './layer.js';
 import { getDevicePixelRatio, resizeCanvasToDisplaySize } from '../utils/canvas/index.js';
 import { getActiveEditor } from '../managers/text-editor.js';
 import { openImageFile } from '../io/index.js';
@@ -191,6 +191,11 @@ export class Engine {
     const css = area.getBoundingClientRect();
     resizeCanvasToDisplaySize(base, css.width, css.height);
     resizeCanvasToDisplaySize(overlay, css.width, css.height);
+    // The transparency grid belongs to the viewport, never to exported pixels.
+    area.style?.setProperty?.('--art-x', this.vp.panX + 'px');
+    area.style?.setProperty?.('--art-y', this.vp.panY + 'px');
+    area.style?.setProperty?.('--art-w', bmp.width * this.vp.zoom + 'px');
+    area.style?.setProperty?.('--art-h', bmp.height * this.vp.zoom + 'px');
     const ratio = getDevicePixelRatio();
     const ctx = base.getContext("2d");
     const aa = this.store.getState().antialias;
@@ -270,6 +275,11 @@ export class Engine {
     this._pendingRect = null;
     if (patch.type === 'document') {
       restoreDocumentState(patch[direction], this);
+    } else if (patch.type === 'layer-property') {
+      const layer = layers.find(item => item._id === patch.layerId);
+      if (!layer) return;
+      layer[patch.key] = patch[direction];
+      updateLayerList(this);
     } else {
       const target = patch.layerId
         ? layers.find(layer => layer._id === patch.layerId)
@@ -420,7 +430,7 @@ export class Engine {
       if (getActiveEditor()) return;
       if (e.defaultPrevented || e.isComposing ||
           e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], dialog')) return;
-      if (e.code === "Space") {
+      if (e.code === "Space" && !e.target?.closest?.('button, summary, [role="button"]')) {
         e.preventDefault();
         spaceDown = true;
         base.style.cursor = "grab";

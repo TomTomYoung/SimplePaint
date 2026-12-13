@@ -9,6 +9,13 @@ function openDialog(id) {
 
 export async function showSaveDialog() {
   if (document.getElementById('saveDialog').open) return null;
+  const format = document.getElementById('saveFormat');
+  format.onchange = () => {
+    document.getElementById('saveHelp').textContent = format.value === 'project'
+      ? '非表示のレイヤーやベクター曲線も残します。「開く」で編集を再開できます。操作履歴は含みません。'
+      : '表示中のレイヤーを1枚の画像にまとめます。レイヤーを残すには「作品」を選びます。';
+  };
+  format.onchange();
   const result = await openDialog('saveDialog');
   if (result !== 'save') return null;
   return { format: document.getElementById('saveFormat').value };
@@ -61,4 +68,22 @@ export async function showSizeDialog(originalWidth, originalHeight) {
   width.oninput = height.oninput = lock.onchange = mode.onchange = null;
   if (result !== 'apply') return null;
   return { width: Number(width.value), height: Number(height.value), mode: mode.value };
+}
+
+export async function showNewDialog() {
+  const dialog = document.getElementById('newDialog');
+  if (dialog.open) return null;
+  const form = dialog.querySelector('form');
+  form.reset();
+  if (await openDialog('newDialog') !== 'create') return null;
+  return {
+    width: form.elements.width.valueAsNumber,
+    height: form.elements.height.valueAsNumber,
+    background: form.elements.transparent.checked ? null : '#ffffff',
+  };
+}
+
+export async function confirmOpen(name) {
+  document.getElementById('replaceName').textContent = name;
+  return (await openDialog('replaceDialog')) === 'open';
 }

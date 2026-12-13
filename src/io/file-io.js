@@ -22,6 +22,8 @@ export function loadImageFile(file) {
           height: img.naturalHeight || img.height,
           canvas,
         });
+      } catch (error) {
+        reject(error);
       } finally {
         URL.revokeObjectURL(url);
       }

@@ -121,6 +121,7 @@ function initSystemButtons() {
 function initKeyboardShortcuts() {
   window.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.isComposing || e.repeat || e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], dialog')) return;
+    if (['Enter', 'Space'].includes(e.code) && e.target?.closest?.('button, summary, [role="button"]')) return;
     // テキスト編集中はショートカット無効
     if (toolCallbacks.isTextEditing?.()) {
       if (e.code === 'Escape') {
@@ -170,10 +171,9 @@ function initKeyboardShortcuts() {
           e.preventDefault();
           toolCallbacks.onCut?.();
           break;
+        // Native paste provides the clipboard image without a separate read permission.
         case 'KeyV':
-          e.preventDefault();
-          toolCallbacks.onPaste?.();
-          break;
+          return;
         case 'KeyS':
           e.preventDefault();
           toolCallbacks.onSave?.();
