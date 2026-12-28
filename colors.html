@@ -1,0 +1,14 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>線画と配色 ｜ SimplePaint</title><link rel="stylesheet" href="./colors.css"><main>
+<header><a href="./index.html">← SimplePaint</a><h1>線画と配色を分ける</h1><button id="open" class="primary">線画・作業JSONを開く</button><input type="file" hidden id="file" accept="image/png,image/webp,image/jpeg,.json"></header>
+<section>
+<div class="row"><label>隙間の幅 px <input id="limit" type="number" value="3" min="0" max="8"></label><label><input id="bridge" type="checkbox" checked> 隙間を仮に閉じる</label><label><input id="guide" type="checkbox" checked> 候補を表示</label><button id="demo">練習用の線画</button></div>
+<p>白地または透過の黒い線画を使います。赤は隙間、黄色は未着色の閉じた領域です。外側につながる領域は塗れません。線の隙間を閉じる幅は0〜8 pxで調整できます。</p>
+<div class="row" id="tools"><div class="row" id="palette"></div><div class="row"><button id="erase">色を外す</button><button id="undo">戻す</button><button id="next">次の塗り漏れ</button></div></div>
+<div class="row"><output id="stats"></output><span id="status" role="status"></span></div>
+<div id="drawing"><div>抽出した線画<canvas id="lines"></canvas><output id="diff"></output></div><div>色を選んで、塗りたい場所をタップ<canvas id="mix"></canvas></div></div>
+</section><section>
+<h2>保存して続ける</h2>
+<div class="row"><button id="project" class="primary">4層の作品を保存</button><button id="work">作業JSON保存</button><button id="result">合成PNG</button><button id="line">線画PNG</button><button id="color">色だけPNG</button></div>
+<p>作品はSimplePaint本体で開けます。作業JSONはここで配色を変更できます。候補の表示と仮の境界は書き出しません。</p>
+</section></main><script src="colors.js"></script></html>
